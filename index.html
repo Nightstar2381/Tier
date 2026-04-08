@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tier List Maker</title>
+    <!-- ใช้ Tailwind CSS สำหรับตกแต่ง -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- ใช้ Lucide Icons สำหรับไอคอน -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* สไตล์เพิ่มเติมตอนลากไอเทม */
+        .dragging { opacity: 0.5; }
+        
+        /* ตกแต่ง Scrollbar ให้ดูสะอาดขึ้น (อุปกรณ์เสริม) */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="min-h-screen bg-gray-100 text-gray-900 font-sans p-4 sm:p-8">
+    <div class="max-w-6xl mx-auto space-y-6">
+        
+        <!-- Header -->
+        <div class="flex flex-col sm:flex-row justify-between items-center bg-white p-6 rounded-xl shadow-sm border border-gray-200 gap-4">
+            <div>
+                <h1 class="text-3xl font-black text-gray-800">สร้าง Tier List ของคุณ</h1>
+                <p class="text-gray-500 mt-1">ลากและวางไอเทมเพื่อจัดอันดับตามที่คุณต้องการ</p>
+            </div>
+            <div class="flex gap-2">
+                <button id="toggle-edit-btn" class="flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                    <span id="toggle-edit-text">ตั้งค่าตาราง</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ตาราง Tier List -->
+        <div class="bg-gray-900 rounded-xl overflow-hidden border-2 border-gray-900 shadow-xl">
+            <div id="tiers-container"></div>
+
+            <!-- ปุ่มเพิ่มแถวใหม่ (แสดงเฉพาะโหมดตั้งค่า) -->
+            <button id="add-tier-btn" class="hidden w-full p-4 flex items-center justify-center gap-2 text-gray-400 hover:text-white hover:bg-gray-700 transition-colors">
+                <i data-lucide="plus" class="w-5 h-5"></i>
+                <span>เพิ่มแถวใหม่</span>
+            </button>
+        </div>
+
+        <!-- ส่วนจัดการไอเทมและคลัง (แนวยาวด้านล่าง) -->
+        <div class="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-gray-200 flex flex-col">
+            <!-- แถบเครื่องมือเพิ่มไอเทม -->
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-4 gap-4 border-b pb-4">
+                <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2 min-w-max">
+                    <span>คลังไอเทม</span>
+                    <span id="pool-count" class="bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded-full font-medium">0 รายการ</span>
+                </h2>
+                
+                <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+                    <!-- ฟอร์มเพิ่มข้อความ -->
+                    <form id="add-text-form" class="flex flex-1 sm:flex-none gap-2">
+                        <div class="relative w-full sm:w-56">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <i data-lucide="type" class="w-4 h-4 text-gray-400"></i>
+                            </div>
+                            <input type="text" id="text-input" placeholder="พิมพ์ชื่อตัวเลือก..." class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-sm">
+                        </div>
+                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap">
+                            เพิ่มข้อความ
+                        </button>
+                    </form>
+
+                    <div class="hidden sm:block w-px h-8 bg-gray-200"></div>
+
+                    <!-- ปุ่มเพิ่มรูปภาพ -->
+                    <button id="add-image-btn" class="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors w-full sm:w-auto">
+                        <i data-lucide="image" class="w-4 h-4"></i>
+                        <span>เพิ่มรูปภาพ</span>
+                    </button>
+                    <input type="file" id="file-input" accept="image/*" class="hidden">
+                </div>
+            </div>
+
+            <!-- พื้นที่สำหรับลาก/วาง ไอเทมในคลัง -->
+            <div id="pool-container" data-target-id="pool" class="dropzone w-full bg-gray-50 rounded-lg border-2 border-dashed border-gray-200 p-4 flex flex-wrap gap-3 min-h-[150px] content-start">
+                <!-- ไอเทมในคลังจะแสดงตรงนี้ -->
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Javascript Logic -->
+    <script>
+        // สถานะระบบ
+        let tiers = [
+            { id: 'tier-s', label: 'S', color: '#ff7f7f', items: [] },
+            { id: 'tier-a', label: 'A', color: '#ffbf7f', items: [] },
+            { id: 'tier-b', label: 'B', color: '#ffff7f', items: [] },
+            { id: 'tier-c', label: 'C', color: '#7fff7f', items: [] },
+            { id: 'tier-d', label: 'D', color: '#7fbfff', items: [] },
+        ];
+        let pool = [];
+        let isEditMode = false;
+        let draggedItemInfo = null; // { id, sourceId }
+
+        // --- ระบบ RENDER ---
+        function render() {
+            renderTiers();
+            renderPool();
+            updateEditModeUI();
+            // อัปเดตไอคอนของ lucide ทุกครั้งที่สร้าง HTML ใหม่
+            lucide.createIcons();
+        }
+
+        // ฟังก์ชันสร้าง HTML สำหรับแต่ละไอเทม
+        function generateItemHTML(item, sourceId) {
+            const contentHtml = item.type === 'image' 
+                ? `<img src="${item.content}" alt="tier item" class="w-full h-full object-cover pointer-events-none" />`
+                : `<span class="p-2 text-center text-sm font-medium text-gray-800 break-words w-full pointer-events-none select-none">${item.content}</span>`;
+
+            return `
+                <div draggable="true" data-item-id="${item.id}" data-source-id="${sourceId}" class="tier-item relative group w-20 h-20 sm:w-24 sm:h-24 bg-white rounded-md shadow-sm border-2 border-transparent hover:border-blue-500 cursor-grab active:cursor-grabbing flex items-center justify-center overflow-hidden flex-shrink-0 transition-all">
+                    ${contentHtml}
+                    <button onclick="deleteItem('${item.id}', '${sourceId}')" class="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity" title="ลบไอเทม">
+                        <i data-lucide="x" class="w-3 h-3"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        // ฟังก์ชัน Render ตาราง Tier
+        function renderTiers() {
+            const container = document.getElementById('tiers-container');
+            container.innerHTML = '';
+
+            tiers.forEach(tier => {
+                const row = document.createElement('div');
+                row.className = `flex flex-col sm:flex-row border-b border-gray-700 last:border-b-0 min-h-[100px] ${isEditMode ? 'bg-gray-800 p-2 gap-2' : 'bg-gray-800'}`;
+                
+                let leftSide = '';
+                if (isEditMode) {
+                    leftSide = `
+                        <div class="flex flex-col gap-2 w-full sm:w-48 bg-gray-700 p-3 rounded-lg flex-shrink-0">
+                            <input type="text" value="${tier.label}" oninput="updateTierState('${tier.id}', 'label', this.value)" class="w-full bg-gray-600 text-white px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="ชื่อ Tier" />
+                            <div class="flex items-center gap-2">
+                                <input type="color" value="${tier.color}" oninput="updateTierState('${tier.id}', 'color', this.value)" class="w-8 h-8 rounded cursor-pointer border-0 p-0" />
+                                <button onclick="deleteTier('${tier.id}')" class="flex-1 bg-red-500 hover:bg-red-600 text-white text-xs py-1.5 rounded transition-colors">ลบแถว</button>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    leftSide = `
+                        <div class="w-full sm:w-32 flex-shrink-0 flex items-center justify-center font-black text-3xl text-gray-900 min-h-[100px] shadow-[inset_-4px_0_10px_rgba(0,0,0,0.2)]" style="background-color: ${tier.color}">
+                            <span class="text-center px-2 break-words w-full drop-shadow-md text-black/80">${tier.label}</span>
+                        </div>
+                    `;
+                }
+
+                const itemsHtml = tier.items.map(item => generateItemHTML(item, tier.id)).join('');
+                const emptyText = (!isEditMode && tier.items.length === 0) 
+                    ? `<div class="w-full h-full flex items-center justify-center text-gray-600 border-2 border-dashed border-gray-600 rounded-xl m-2 pointer-events-none">ลากไอเทมมาวางที่นี่</div>` 
+                    : '';
+
+                const rightSide = `
+                    <div class="dropzone flex-1 flex flex-wrap gap-2 p-2 sm:p-4 min-h-[100px] ${!isEditMode ? 'bg-gray-800' : 'opacity-50 pointer-events-none'}" data-target-id="${tier.id}">
+                        ${itemsHtml}
+                        ${emptyText}
+                    </div>
+                `;
+
+                row.innerHTML = leftSide + rightSide;
+                container.appendChild(row);
+            });
+        }
+
+        // ฟังก์ชัน Render คลังไอเทม
+        function renderPool() {
+            const container = document.getElementById('pool-container');
+            document.getElementById('pool-count').innerText = `${pool.length} รายการ`;
+
+            if (pool.length === 0) {
+                container.innerHTML = `
+                    <div class="w-full h-full flex flex-col items-center justify-center text-gray-400 py-8 pointer-events-none">
+                        <i data-lucide="grip" class="w-8 h-8 mb-2 opacity-50"></i>
+                        <p>ยังไม่มีไอเทม</p>
+                        <p class="text-sm">เพิ่มรูปภาพหรือข้อความจากด้านบน เพื่อนำมาจัดอันดับ</p>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = pool.map(item => generateItemHTML(item, 'pool')).join('');
+            }
+        }
+
+        // อัปเดต UI เมื่อสลับโหมด Edit
+        function updateEditModeUI() {
+            const btn = document.getElementById('toggle-edit-btn');
+            const btnText = document.getElementById('toggle-edit-text');
+            const addTierBtn = document.getElementById('add-tier-btn');
+
+            if (isEditMode) {
+                btn.className = "flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors bg-blue-600 text-white";
+                btnText.innerText = "เสร็จสิ้นการตั้งค่า";
+                addTierBtn.classList.remove('hidden');
+            } else {
+                btn.className = "flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200";
+                btnText.innerText = "ตั้งค่าตาราง";
+                addTierBtn.classList.add('hidden');
+            }
+        }
+
+
+        // --- ระบบ DRAG & DROP ---
+        document.addEventListener('dragstart', (e) => {
+            const itemEl = e.target.closest('.tier-item');
+            if (!itemEl) return;
+            
+            draggedItemInfo = {
+                id: itemEl.dataset.itemId,
+                sourceId: itemEl.dataset.sourceId
+            };
+            
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', draggedItemInfo.id);
+
+            // ทำให้โปร่งใสเล็กน้อยตอนดึง
+            setTimeout(() => { itemEl.classList.add('dragging'); }, 0);
+        });
+
+        document.addEventListener('dragend', (e) => {
+            const itemEl = e.target.closest('.tier-item');
+            if (itemEl) itemEl.classList.remove('dragging');
+            draggedItemInfo = null;
+        });
+
+        document.addEventListener('dragover', (e) => {
+            const dropzone = e.target.closest('.dropzone');
+            if (dropzone) {
+                e.preventDefault(); // อนุญาตให้วางได้
+                e.dataTransfer.dropEffect = 'move';
+            }
+        });
+
+        document.addEventListener('drop', (e) => {
+            const dropzone = e.target.closest('.dropzone');
+            if (!dropzone || !draggedItemInfo) return;
+            e.preventDefault();
+
+            const targetId = dropzone.dataset.targetId;
+            const { id: itemId, sourceId } = draggedItemInfo;
+
+            // ถ้าวางที่เดิม ข้ามไป
+            if (sourceId === targetId) return;
+
+            // 1. ดึงไอเทมออกจากแหล่งเดิม
+            let itemToMove;
+            if (sourceId === 'pool') {
+                itemToMove = pool.find(i => i.id === itemId);
+                pool = pool.filter(i => i.id !== itemId);
+            } else {
+                const sourceTier = tiers.find(t => t.id === sourceId);
+                itemToMove = sourceTier.items.find(i => i.id === itemId);
+                sourceTier.items = sourceTier.items.filter(i => i.id !== itemId);
+            }
+
+            if (!itemToMove) return;
+
+            // 2. ยัดไอเทมลงในเป้าหมายใหม่
+            if (targetId === 'pool') {
+                pool.push(itemToMove);
+            } else {
+                const targetTier = tiers.find(t => t.id === targetId);
+                targetTier.items.push(itemToMove);
+            }
+
+            draggedItemInfo = null;
+            render(); // วาดหน้าจอใหม่
+        });
+
+
+        // --- ระบบ ACTIONS ต่างๆ ---
+
+        // เพิ่มข้อความ
+        document.getElementById('add-text-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = document.getElementById('text-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            pool.push({
+                id: 'item-' + Date.now(),
+                type: 'text',
+                content: text
+            });
+            
+            input.value = '';
+            render();
+        });
+
+        // เพิ่มรูปภาพ
+        document.getElementById('add-image-btn').addEventListener('click', () => {
+            document.getElementById('file-input').click();
+        });
+
+        document.getElementById('file-input').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const imageUrl = URL.createObjectURL(file);
+            pool.push({
+                id: 'item-' + Date.now(),
+                type: 'image',
+                content: imageUrl
+            });
+
+            e.target.value = ''; // รีเซ็ต input
+            render();
+        });
+
+        // ลบไอเทม
+        window.deleteItem = (itemId, sourceId) => {
+            if (sourceId === 'pool') {
+                pool = pool.filter(i => i.id !== itemId);
+            } else {
+                const tier = tiers.find(t => t.id === sourceId);
+                if (tier) tier.items = tier.items.filter(i => i.id !== itemId);
+            }
+            render();
+        };
+
+        // โหมดตั้งค่า
+        document.getElementById('toggle-edit-btn').addEventListener('click', () => {
+            isEditMode = !isEditMode;
+            render();
+        });
+
+        // อัปเดตข้อมูลของ Tier ขณะพิมพ์ (ไม่ render ทันทีเพื่อไม่ให้เสียโฟกัสเคอร์เซอร์)
+        window.updateTierState = (tierId, field, value) => {
+            const tier = tiers.find(t => t.id === tierId);
+            if (tier) tier[field] = value;
+        };
+
+        // เพิ่มแถวใหม่
+        document.getElementById('add-tier-btn').addEventListener('click', () => {
+            tiers.push({
+                id: 'tier-' + Date.now(),
+                label: 'New',
+                color: '#cccccc',
+                items: []
+            });
+            render();
+        });
+
+        // ลบแถว
+        window.deleteTier = (tierId) => {
+            const tier = tiers.find(t => t.id === tierId);
+            // เด้งไอเทมกลับเข้าคลังก่อนลบแถวทิ้ง
+            if (tier && tier.items.length > 0) {
+                pool = [...pool, ...tier.items];
+            }
+            tiers = tiers.filter(t => t.id !== tierId);
+            render();
+        };
+
+        // Render หน้าแรกเริ่ม
+        render();
+    </script>
+</body>
+</html>
