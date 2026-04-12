@@ -74,10 +74,11 @@
 
                     <!-- ปุ่มเพิ่มรูปภาพ -->
                     <button id="add-image-btn" class="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors w-full sm:w-auto">
-                        <i data-lucide="image" class="w-4 h-4"></i>
+                        <i data-lucide="images" class="w-4 h-4"></i>
                         <span>เพิ่มรูปภาพ</span>
                     </button>
-                    <input type="file" id="file-input" accept="image/*" class="hidden">
+                    <!-- เพิ่ม attribute multiple เพื่อให้เลือกได้หลายไฟล์ -->
+                    <input type="file" id="file-input" accept="image/*" multiple class="hidden">
                 </div>
             </div>
 
@@ -302,14 +303,18 @@
         });
 
         document.getElementById('file-input').addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
+            const files = e.target.files;
+            if (files.length === 0) return;
 
-            const imageUrl = URL.createObjectURL(file);
-            pool.push({
-                id: 'item-' + Date.now(),
-                type: 'image',
-                content: imageUrl
+            // วนลูปเพื่อเพิ่มทุกไฟล์ที่ถูกเลือก
+            Array.from(files).forEach((file, index) => {
+                const imageUrl = URL.createObjectURL(file);
+                pool.push({
+                    // เพิ่ม index ไปด้วยเพื่อป้องกัน id ซ้ำในกรณีที่ประมวลผลเร็วมากๆ
+                    id: 'item-' + Date.now() + '-' + index, 
+                    type: 'image',
+                    content: imageUrl
+                });
             });
 
             e.target.value = ''; // รีเซ็ต input
